@@ -1,0 +1,131 @@
+# syntax=docker/dockerfile:1
+#
+# GPU JupyterHub with host AD (SSSD) authentication — RHEL / UBI9 variant.
+#
+# Functional parity with ./Dockerfile (Ubuntu): same JupyterHub config, the same
+# two kernels, the same host-SSSD auth and GPU passthrough. Only the OS layer
+# differs. Built on Red Hat's UBI9 (RHEL 9-compatible, freely redistributable —
+# no subscription needed). To build on entitled RHEL instead, change the FROM
+# line to your RHEL 9 base image; the rest is unchanged.
+#
+FROM registry.access.redhat.com/ubi9/ubi:latest
+
+LABEL maintainer="coreai" \
+      description="GPU JupyterHub + host AD (SSSD) auth, Infra/DevOps + AI/ML kernels (RHEL/UBI9)"
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    CONDA_DIR=/opt/conda \
+    PATH=/opt/conda/bin:/usr/local/bin:/usr/bin:/bin
+
+# ---------------------------------------------------------------------------
+# System packages (dnf)
+#   sssd-client          : pam_sss.so + libnss_sss -> talk to the host's SSSD
+#   nodejs / npm         : configurable-http-proxy for JupyterHub
+#   mesa-libGL / glib2   : runtime libs for OpenCV / CV stack (libGL.so.1 etc.)
+#   gcc / gcc-c++ / make : build deps for pip-compiled wheels
+# Note: curl is preinstalled (curl-minimal); installing "curl" would conflict.
+# ffmpeg + tesseract are not cleanly packaged in UBI repos, so they come from
+# conda-forge in the base env below (same result: both on PATH for all users).
+# ---------------------------------------------------------------------------
+RUN dnf install -y --setopt=install_weak_deps=False \
+        ca-certificates wget git bzip2 xz \
+        sssd-client \
+        nodejs npm \
+        sudo procps-ng less vim-minimal nano openssh-clients iputils \
+        gcc gcc-c++ make \
+        mesa-libGL glib2 \
+    && dnf clean all
+
+# configurable-http-proxy (JupyterHub's default proxy)
+RUN npm install -g configurable-http-proxy && npm cache clean --force
+
+# tini (PID 1 / signal reaping). Not in UBI repos -> use the upstream static
+# binary, matching the Ubuntu image's tini entrypoint.
+RUN curl -fsSL -o /usr/bin/tini \
+        https://github.com/krallin/tini/releases/download/v0.19.0/tini-static-amd64 \
+    && chmod +x /usr/bin/tini
+
+# ---------------------------------------------------------------------------
+# NSS: resolve AD users via the host's SSSD sockets (bind-mounted at runtime).
+# (PAM service files are copied near the end so editing them doesn't bust the
+#  expensive conda/env layer cache.)
+# ---------------------------------------------------------------------------
+COPY nss/nsswitch.conf /etc/nsswitch.conf
+COPY pam/jupyterhub    /etc/pam.d/jupyterhub
+
+# ---------------------------------------------------------------------------
+# Miniforge (conda + mamba) — identical to the Ubuntu image (OS-agnostic).
+# ---------------------------------------------------------------------------
+RUN curl -fsSL -o /tmp/miniforge.sh \
+        "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh" \
+    && bash /tmp/miniforge.sh -b -p ${CONDA_DIR} \
+    && rm -f /tmp/miniforge.sh \
+    && conda config --system --set always_yes true \
+    && conda config --system --set channel_priority strict \
+    && conda clean -afy
+
+# ---------------------------------------------------------------------------
+# Base env: JupyterHub + JupyterLab (the hub & single-user machinery).
+# On RHEL, ffmpeg + tesseract are added here from conda-forge (they are the
+# Ubuntu image's apt ffmpeg / tesseract-ocr equivalents). /opt/conda/bin is on
+# every spawned server's PATH, so the binaries are available to all kernels.
+# ---------------------------------------------------------------------------
+RUN mamba install -n base -c conda-forge \
+        python=3.12 \
+        jupyterhub=5.* \
+        jupyterlab=4.* \
+        notebook \
+        jupyterlab-git \
+        jupyterhub-idle-culler \
+        ffmpeg \
+        tesseract \
+    && mamba clean -afy
+
+# ---------------------------------------------------------------------------
+# Infra / DevOps environment  ->  kernel "Python (Infra/DevOps)"
+# ---------------------------------------------------------------------------
+COPY environments/infra-requirements.txt /tmp/infra-requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    mamba create -n infra -c conda-forge python=3.12 pip \
+    && /opt/conda/envs/infra/bin/pip install -r /tmp/infra-requirements.txt \
+    && /opt/conda/envs/infra/bin/python -m ipykernel install \
+         --prefix /usr/local --name infra --display-name "Python (Infra/DevOps)" \
+    && mamba clean -afy
+
+# ---------------------------------------------------------------------------
+# AI / ML environment  ->  kernel "Python (AI/ML)"
+#   PyTorch from the cu128 index = Blackwell (sm_120) support, driver 580.
+#   Split into two layers so a requirements conflict doesn't re-download torch.
+# ---------------------------------------------------------------------------
+RUN --mount=type=cache,target=/root/.cache/pip \
+    mamba create -n ai -c conda-forge python=3.12 pip \
+    && /opt/conda/envs/ai/bin/pip install \
+         torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128 \
+    && mamba clean -afy
+
+COPY environments/ai-requirements.txt /tmp/ai-requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    /opt/conda/envs/ai/bin/pip install -r /tmp/ai-requirements.txt \
+    && /opt/conda/envs/ai/bin/python -m ipykernel install \
+         --prefix /usr/local --name ai --display-name "Python (AI/ML)" \
+    && /opt/conda/bin/python -c "import json,pathlib; p=pathlib.Path('/usr/local/share/jupyter/kernels/ai/kernel.json'); d=json.loads(p.read_text()); d.setdefault('env',{})['KERAS_BACKEND']='torch'; p.write_text(json.dumps(d,indent=2))" \
+    && mamba clean -afy
+
+# PAM service for the hub. Named "sshd" so the host's SSSD AD GPO grants the
+# remote-interactive logon right (a custom name returns PAM Error 6). Copied
+# late (runtime config, not a build input) to preserve the env-layer cache.
+COPY pam/sshd /etc/pam.d/sshd
+
+# Frontend extensions in the Lab-serving (base) env so ipywidgets, Plotly and
+# anywidget actually RENDER in the JupyterLab UI. Their JS/Lab extensions must
+# live in the env that serves Lab (the single-user server runs from base), not
+# just the kernel env. Installed with pip => same versions as the AI kernel.
+# Late layer + pip cache => heavy conda/torch layers stay cached; fast rebuilds.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    /opt/conda/bin/pip install ipywidgets jupyterlab_widgets plotly anywidget \
+    && mamba clean -afy
+
+EXPOSE 8000
+ENTRYPOINT ["tini", "-g", "--"]
+CMD ["jupyterhub", "-f", "/etc/jupyterhub/jupyterhub_config.py"]

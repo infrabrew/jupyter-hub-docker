@@ -1,0 +1,102 @@
+# =============================================================================
+# Infra / DevOps environment  ->  kernel "Python (Infra/DevOps)"
+# CI/CD development, sysadmin, devops, storage, software engineering.
+# =============================================================================
+
+# --- Jupyter integration ---
+ipykernel
+jupyterlab-lsp
+python-lsp-server[all]
+
+# --- Software engineering: quality, testing, packaging ---
+black
+isort
+ruff
+mypy
+pylint
+flake8
+bandit
+pytest
+pytest-cov
+pytest-xdist
+pytest-mock
+hypothesis
+tox
+nox
+pre-commit
+build
+twine
+pip-tools
+poetry
+cookiecutter
+rich
+click
+typer
+tqdm
+python-dotenv
+
+# --- Web / API / app frameworks ---
+httpx
+requests
+aiohttp
+flask
+fastapi
+uvicorn[standard]
+gunicorn
+sqlalchemy
+alembic
+pydantic
+pydantic-settings
+celery
+
+# --- CI/CD & DevOps automation ---
+ansible
+ansible-lint
+molecule
+docker
+kubernetes
+PyGithub
+python-gitlab
+python-jenkins
+paramiko
+fabric
+invoke
+pyyaml
+jinja2
+jmespath
+hvac
+checkov
+python-terraform
+
+# --- Cloud SDKs ---
+boto3
+botocore
+google-cloud-storage
+azure-storage-blob
+azure-identity
+
+# --- Storage / data engineering ---
+s3fs
+minio
+fsspec
+pyarrow
+pymongo
+redis
+psycopg2-binary
+mysql-connector-python
+h5py
+zarr
+smbprotocol
+pysftp
+openpyxl
+
+# --- Sysadmin / networking / observability ---
+psutil
+prometheus-client
+py-spy
+netmiko
+dnspython
+netaddr
+scapy
+tabulate
+humanize

@@ -1,0 +1,17 @@
+# Only the Dockerfile + nss/ + pam/ + environments/ are needed to build.
+# Everything else is runtime config / state / docs and is excluded so it
+# doesn't bloat the build context or accidentally invalidate layers.
+config/
+state/
+scripts/
+firewall/
+.env
+.env.example
+.gitignore
+.dockerignore
+build.log
+README.md
+docker-compose.yml
+**/.DS_Store
+__pycache__/
+*.pyc

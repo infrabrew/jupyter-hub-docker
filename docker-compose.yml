@@ -1,0 +1,44 @@
+services:
+  jupyterhub:
+    build:
+      context: .
+      # Base image flavor: Dockerfile (Ubuntu, default) or Dockerfile.rhel (RHEL/UBI9).
+      dockerfile: ${JHUB_DOCKERFILE:-Dockerfile}
+    image: ${IMAGE_TAG:-jupyter-hub-docker:latest}
+    container_name: ${CONTAINER_NAME:-jupyterhub-ad}
+    hostname: jupyterhub-server
+    restart: unless-stopped
+
+    # GPU passthrough via the host's NVIDIA container runtime.
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      ALLOWED_GROUPS: ${ALLOWED_GROUPS:-infrabrew}
+      ADMIN_USERS: ${ADMIN_USERS:-coreai}
+      NHDFS_ROOT: /home
+
+    ports:
+      - "${HOST_PORT:-8001}:8000"          # JupyterHub
+      # --- App passthroughs (HOST:CONTAINER) for apps launched inside notebooks ---
+      - "7861:7860"   # Gradio    (container 7860 -> host 7861)
+      - "5001:5000"   # Flask     (container 5000 -> host 5001)
+      - "8502:8501"   # Streamlit (container 8501 -> host 8502)
+
+    volumes:
+      # --- Host AD auth bridge: reuse the host's running SSSD ---
+      - /var/lib/sss/pipes:/var/lib/sss/pipes
+      - /var/lib/sss/mc:/var/lib/sss/mc:ro
+      # --- AD-linked user storage (NFS-backed on the host) ---
+      - /nhdfs:/home
+      # --- Config (read-only) + persistent hub state ---
+      - ./config:/etc/jupyterhub:ro
+      - ./pam/sshd:/etc/pam.d/sshd:ro
+      - ./state:/srv/jupyterhub
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/hub/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s

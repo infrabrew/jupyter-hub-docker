@@ -1,0 +1,11 @@
+# PAM service used by JupyterHub's PAMAuthenticator (c.PAMAuthenticator.service).
+# Authentication and account validation are delegated to SSSD via the host's
+# bind-mounted /var/lib/sss/pipes/pam socket. No local accounts are consulted.
+auth        sufficient    pam_sss.so
+auth        required      pam_deny.so
+
+account     required      pam_sss.so
+
+password    required      pam_deny.so
+
+session     required      pam_permit.so

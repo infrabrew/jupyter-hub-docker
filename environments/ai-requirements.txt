@@ -1,0 +1,141 @@
+# =============================================================================
+# AI / ML environment  ->  kernel "Python (AI/ML)"
+# AI, ML, deep learning, data science, agents, RAG, LangChain, transformers,
+# data analysis, computer vision.
+#
+# NOTE: torch / torchvision / torchaudio are installed separately in the
+# Dockerfile from the CUDA 12.8 index (Blackwell sm_120 support) and are
+# intentionally NOT listed here.
+# =============================================================================
+
+# --- Jupyter integration ---
+ipykernel
+ipywidgets
+jupyterlab-widgets
+anywidget
+nbformat
+
+# --- Core data science / analysis ---
+numpy
+pandas
+polars
+scipy
+scikit-learn
+statsmodels
+duckdb
+dask[complete]
+pyarrow
+openpyxl
+xlsxwriter
+tqdm
+numba
+sympy
+
+# --- Financial data, technical analysis & time-series forecasting (pandas/matplotlib already above) ---
+yfinance
+ta
+prophet
+
+# --- Gradient boosting / classical ML / AutoML / HPO / explainability ---
+xgboost
+lightgbm
+tpot
+optuna
+shap
+
+# --- Reinforcement learning ---
+stable-baselines3
+ray[rllib]
+
+# --- Graph neural networks / data pipelines ---
+torch-geometric
+torchdata
+
+# --- Web / serving / utilities ---
+fastapi[all]            # includes uvicorn[standard], jinja2, python-multipart, websockets, etc.
+uvicorn[standard]
+pydantic
+rich
+requests
+httpx
+textual
+dataframely
+
+# --- Visualization ---
+matplotlib
+seaborn
+plotly
+bokeh
+altair
+
+# --- Deep learning ecosystem (torch installed via cu128 index) ---
+pytorch-lightning
+torchmetrics
+timm
+einops
+accelerate
+safetensors
+keras            # Keras 3, multi-backend; AI kernel sets KERAS_BACKEND=torch
+
+# --- Transformers / HuggingFace / fine-tuning ---
+transformers
+datasets
+tokenizers
+sentence-transformers
+diffusers
+peft
+trl
+bitsandbytes
+evaluate
+optimum
+huggingface-hub
+
+# --- LLM apps / agents / RAG ---
+langchain
+langchain-community
+langchain-core
+langchain-openai
+langchain-anthropic
+langgraph
+llama-index
+openai
+anthropic
+tiktoken
+instructor
+chromadb
+qdrant-client
+weaviate-client
+pymilvus
+lancedb
+faiss-cpu
+rank-bm25
+unstructured
+pypdf
+pdfplumber
+
+# --- NLP ---
+nltk
+spacy
+gensim
+stanza
+textblob
+vaderSentiment
+fasttext-wheel
+
+# --- Computer vision ---
+opencv-python-headless
+pillow
+scikit-image
+albumentations
+ultralytics
+supervision
+kornia
+pytesseract
+
+# --- Apps / experiment tracking ---
+gradio
+streamlit
+streamlit-drawable-canvas
+mlflow
+wandb
+tensorboard
