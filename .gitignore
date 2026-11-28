@@ -1,4 +1,5 @@
 state/
+state-*/
 .env
 *.pyc
 __pycache__/

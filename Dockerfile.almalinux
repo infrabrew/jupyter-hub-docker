@@ -1,0 +1,144 @@
+# syntax=docker/dockerfile:1
+#
+# GPU JupyterHub with host AD (SSSD) authentication — AlmaLinux 9 (PyPI / venv).
+#
+# Functional parity with ./Dockerfile (Ubuntu) and ./Dockerfile.rhel: same
+# JupyterHub config, the same two PyPI kernels (/opt/venvs/{hub,infra,ai}), the
+# same host-SSSD auth and GPU passthrough. Enables AlmaLinux CRB + EPEL 9 so
+# native tesseract, ffmpeg-free, libsndfile, and graphviz RPMs are included.
+#
+FROM almalinux:9
+
+LABEL maintainer="coreai" \
+      description="GPU JupyterHub + host AD (SSSD) auth, Infra/DevOps + AI/ML kernels (AlmaLinux 9, PyPI)"
+
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG PYTORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    VENV_ROOT=/opt/venvs \
+    HUB_VENV=/opt/venvs/hub \
+    PATH=/opt/venvs/hub/bin:/usr/local/bin:/usr/bin:/bin \
+    PIP_INDEX_URL=${PIP_INDEX_URL} \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# ---------------------------------------------------------------------------
+# System packages (dnf + CRB + EPEL 9)
+#   python3.12 / -devel / -pip : Python 3.12 + stdlib venv for PyPI envs
+#   sssd-client                : pam_sss.so + libnss_sss -> talk to host SSSD
+#   nodejs / npm (20 stream)   : configurable-http-proxy for JupyterHub
+#   mesa-libGL / glib2 / libgomp / libsndfile : CV, GBDT, audio runtime libs
+#   tesseract / ffmpeg-free / graphviz        : OCR, video, graph rendering
+#   gcc / gcc-c++ / make / *-devel            : build deps for compiled wheels
+# Note: curl is preinstalled (curl-minimal); installing "curl" would conflict.
+# ---------------------------------------------------------------------------
+RUN dnf install -y dnf-plugins-core epel-release \
+    && dnf config-manager --set-enabled crb \
+    && dnf module enable -y nodejs:20 \
+    && dnf install -y --setopt=install_weak_deps=False \
+        python3.12 python3.12-devel python3.12-pip \
+        ca-certificates wget git bzip2 xz unzip \
+        sssd-client \
+        nodejs npm \
+        sudo procps-ng less vim-minimal nano openssh-clients iputils \
+        gcc gcc-c++ make pkgconf-pkg-config \
+        libffi-devel openssl-devel libxml2-devel libxslt-devel \
+        mesa-libGL glib2 libgomp libsndfile graphviz \
+        tesseract tesseract-langpack-eng ffmpeg-free \
+    && dnf clean all
+
+# configurable-http-proxy (JupyterHub's default proxy)
+RUN npm install -g configurable-http-proxy && npm cache clean --force
+
+# tini (PID 1 / signal reaping) — upstream static binary matching Ubuntu/RHEL.
+RUN arch="$(uname -m)" \
+    && case "$arch" in \
+         x86_64) tini_arch="amd64" ;; \
+         aarch64) tini_arch="arm64" ;; \
+         *) echo "Unsupported arch: $arch" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL -o /usr/bin/tini \
+        "https://github.com/krallin/tini/releases/download/v0.19.0/tini-static-${tini_arch}" \
+    && chmod +x /usr/bin/tini
+
+# ---------------------------------------------------------------------------
+# NSS: resolve AD users via the host's SSSD sockets (bind-mounted at runtime).
+# (PAM service files are copied near the end so editing them doesn't bust the
+#  expensive venv/pip layer cache.)
+# ---------------------------------------------------------------------------
+COPY nss/nsswitch.conf /etc/nsswitch.conf
+COPY pam/jupyterhub    /etc/pam.d/jupyterhub
+
+# ---------------------------------------------------------------------------
+# Hub venv (/opt/venvs/hub): JupyterHub + JupyterLab (hub & single-user server)
+# ---------------------------------------------------------------------------
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3.12 -m venv ${HUB_VENV} \
+    && ${HUB_VENV}/bin/pip install --upgrade pip setuptools wheel \
+    && ${HUB_VENV}/bin/pip install \
+        "jupyterhub>=5,<6" \
+        "jupyterlab>=4,<5" \
+        notebook \
+        jupyterlab-git \
+        jupyterhub-idle-culler
+
+# ---------------------------------------------------------------------------
+# Infra / DevOps venv (/opt/venvs/infra) -> kernel "Python (Infra/DevOps)"
+# ---------------------------------------------------------------------------
+COPY environments/infra-requirements.txt /tmp/infra-requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3.12 -m venv ${VENV_ROOT}/infra \
+    && ${VENV_ROOT}/infra/bin/pip install --upgrade pip setuptools wheel \
+    && ${VENV_ROOT}/infra/bin/pip install -r /tmp/infra-requirements.txt \
+    && ${VENV_ROOT}/infra/bin/python -m ipykernel install \
+         --prefix /usr/local --name infra --display-name "Python (Infra/DevOps)" \
+    && rm -f /tmp/infra-requirements.txt
+
+# ---------------------------------------------------------------------------
+# AI / ML venv (/opt/venvs/ai) -> kernel "Python (AI/ML)"
+#   PyTorch from the cu128 wheel index = Blackwell (sm_120) support, driver 580.
+#   Split into two layers so requirements edits don't re-download PyTorch.
+# ---------------------------------------------------------------------------
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3.12 -m venv ${VENV_ROOT}/ai \
+    && ${VENV_ROOT}/ai/bin/pip install --upgrade pip setuptools wheel \
+    && ${VENV_ROOT}/ai/bin/pip install \
+         torch torchvision torchaudio --index-url "${PYTORCH_INDEX_URL}"
+
+COPY environments/ai-requirements.txt /tmp/ai-requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    ${VENV_ROOT}/ai/bin/pip install -r /tmp/ai-requirements.txt \
+    && ${VENV_ROOT}/ai/bin/python -c "\
+import os, time, warnings, re, math; \
+from pathlib import Path; \
+import matplotlib.pyplot as plt, numpy as np, pandas as pd; \
+from sklearn.ensemble import RandomForestClassifier; \
+from sklearn.metrics import accuracy_score; \
+from sklearn.model_selection import train_test_split; \
+from sklearn.preprocessing import LabelEncoder, StandardScaler; \
+import torch, torch.nn as nn, torch.nn.functional as F; \
+from torch.utils.data import DataLoader, TensorDataset; \
+import streamlit as st, pydeck as pdk; \
+assert ('/cu' not in os.environ.get('PYTORCH_INDEX_URL', '') or torch.version.cuda), 'Expected CUDA PyTorch wheel'; \
+print('AI venv OK:', torch.__version__, 'CUDA:', torch.version.cuda, '| streamlit', st.__version__, '| pydeck', pdk.__version__)" \
+    && ${VENV_ROOT}/ai/bin/python -m ipykernel install \
+         --prefix /usr/local --name ai --display-name "Python (AI/ML)" \
+    && ${HUB_VENV}/bin/python -c "import json,pathlib; p=pathlib.Path('/usr/local/share/jupyter/kernels/ai/kernel.json'); d=json.loads(p.read_text()); d.setdefault('env',{})['KERAS_BACKEND']='torch'; p.write_text(json.dumps(d,indent=2))" \
+    && ln -sf ${VENV_ROOT}/ai/bin/streamlit /usr/local/bin/streamlit \
+    && ln -sf ${VENV_ROOT}/ai/bin/gradio /usr/local/bin/gradio \
+    && rm -f /tmp/ai-requirements.txt
+
+# PAM service for the hub. Named "sshd" so the host's SSSD AD GPO grants the
+# remote-interactive logon right (a custom name returns PAM Error 6). Copied
+# late (runtime config, not a build input) to preserve the venv-layer cache.
+COPY pam/sshd /etc/pam.d/sshd
+
+# Frontend extensions in the Lab-serving (hub) venv so ipywidgets, Plotly,
+# anywidget, and pydeck actually RENDER in the JupyterLab UI.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    ${HUB_VENV}/bin/pip install ipywidgets jupyterlab_widgets plotly anywidget pydeck
+
+EXPOSE 8000
+ENTRYPOINT ["tini", "-g", "--"]
+CMD ["jupyterhub", "-f", "/etc/jupyterhub/jupyterhub_config.py"]

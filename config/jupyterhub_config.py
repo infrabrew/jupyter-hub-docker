@@ -75,15 +75,15 @@ class NhdfsSpawner(LocalProcessSpawner):
 
 
 c.JupyterHub.spawner_class = NhdfsSpawner
-c.Spawner.cmd = ["/opt/conda/bin/jupyterhub-singleuser"]
+c.Spawner.cmd = ["/opt/venvs/hub/bin/jupyterhub-singleuser"]
 c.Spawner.default_url = "/lab"
 c.Spawner.start_timeout = 180
 c.Spawner.http_timeout = 120
 c.Spawner.notebook_dir = NHDFS_ROOT + "/{username}"
 
-# Base environment for the single-user server (conda + kernels on PATH).
+# Base environment for the single-user server (hub venv + system tools on PATH).
 c.Spawner.environment = {
-    "PATH": "/opt/conda/bin:/usr/local/bin:/usr/bin:/bin",
+    "PATH": "/opt/venvs/hub/bin:/usr/local/bin:/usr/bin:/bin",
 }
 
 
@@ -116,7 +116,7 @@ c.JupyterHub.services = [
     {
         "name": "idle-culler",
         "command": [
-            "/opt/conda/bin/python",
+            "/opt/venvs/hub/bin/python",
             "-m",
             "jupyterhub_idle_culler",
             "--timeout=86400",

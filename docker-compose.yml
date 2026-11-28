@@ -2,8 +2,14 @@ services:
   jupyterhub:
     build:
       context: .
-      # Base image flavor: Dockerfile (Ubuntu, default) or Dockerfile.rhel (RHEL/UBI9).
+      # Base image flavor (all use PyPI + Python 3.12 venvs, no conda/mamba):
+      #   Dockerfile           (Ubuntu 24.04, default)
+      #   Dockerfile.rhel      (RHEL / UBI9)
+      #   Dockerfile.almalinux (AlmaLinux 9 — or use docker-compose.almalinux.yml)
       dockerfile: ${JHUB_DOCKERFILE:-Dockerfile}
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PYTORCH_INDEX_URL: ${PYTORCH_INDEX_URL:-https://download.pytorch.org/whl/cu128}
     image: ${IMAGE_TAG:-jupyter-hub-docker:latest}
     container_name: ${CONTAINER_NAME:-jupyterhub-ad}
     hostname: jupyterhub-server
@@ -17,13 +23,14 @@ services:
       ALLOWED_GROUPS: ${ALLOWED_GROUPS:-infrabrew}
       ADMIN_USERS: ${ADMIN_USERS:-coreai}
       NHDFS_ROOT: /home
+      PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
 
     ports:
       - "${HOST_PORT:-8001}:8000"          # JupyterHub
       # --- App passthroughs (HOST:CONTAINER) for apps launched inside notebooks ---
-      - "7861:7860"   # Gradio    (container 7860 -> host 7861)
-      - "5001:5000"   # Flask     (container 5000 -> host 5001)
-      - "8502:8501"   # Streamlit (container 8501 -> host 8502)
+      - "${GRADIO_PORT:-7861}:7860"        # Gradio    (container 7860 -> host 7861)
+      - "${FLASK_PORT:-5001}:5000"         # Flask     (container 5000 -> host 5001)
+      - "${STREAMLIT_PORT:-8502}:8501"     # Streamlit (container 8501 -> host 8502)
 
     volumes:
       # --- Host AD auth bridge: reuse the host's running SSSD ---
@@ -34,7 +41,7 @@ services:
       # --- Config (read-only) + persistent hub state ---
       - ./config:/etc/jupyterhub:ro
       - ./pam/sshd:/etc/pam.d/sshd:ro
-      - ./state:/srv/jupyterhub
+      - ${STATE_DIR:-./state}:/srv/jupyterhub
 
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/hub/health"]

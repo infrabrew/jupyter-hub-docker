@@ -114,38 +114,48 @@ their network storage.
 
 ## Python environments & kernels
 
-Built with Miniforge (conda + mamba). Three environments:
+Built with standard Python 3.12 virtual environments (`/opt/venvs/`) and PyPI
+(`pip`) — no conda/mamba. Three environments:
 
-| Env | Role | Kernel display name |
-|---|---|---|
-| `base` | Runs JupyterHub + JupyterLab (the hub and single-user server) | — |
-| `infra` | Infra/DevOps Python | **Python (Infra/DevOps)** |
-| `ai` | AI/ML Python; **PyTorch from the cu128 index** (Blackwell) | **Python (AI/ML)** |
+| Env | Path | Role | Kernel display name |
+|---|---|---|---|
+| `hub` | `/opt/venvs/hub` | Runs JupyterHub + JupyterLab (the hub and single-user server) | — |
+| `infra` | `/opt/venvs/infra` | Infra/DevOps Python | **Python (Infra/DevOps)** |
+| `ai` | `/opt/venvs/ai` | AI/ML Python; **PyTorch from the cu128 wheel index** (Blackwell) | **Python (AI/ML)** |
 
 Kernels are installed **system-wide** (`--prefix /usr/local`), so every user
 sees both in the Lab launcher. UI widget extensions (`ipywidgets`,
-`jupyterlab_widgets`, `plotly`, `anywidget`) are installed into **base** as well
-— the Lab front-end is served by base, so the extensions must live there to
-render, not only in the kernel env. The AI kernel sets `KERAS_BACKEND=torch`.
+`jupyterlab_widgets`, `plotly`, `anywidget`, `pydeck`) are installed into
+**hub** as well — the Lab front-end is served by `/opt/venvs/hub`, so the
+extensions must live there to render, not only in the kernel env. The AI kernel
+sets `KERAS_BACKEND=torch`, and `streamlit` / `gradio` are symlinked into
+`/usr/local/bin` so they can be launched directly from a JupyterLab terminal.
 
 Package changes go in `environments/{infra,ai}-requirements.txt` followed by a
 rebuild; see [CONFIGURATION.md](CONFIGURATION.md#python-environments).
 
-### Base images (Ubuntu / RHEL)
+### Base images (Ubuntu / RHEL / AlmaLinux)
 
-The three environments build identically on both supported bases — the
-conda/mamba layers are OS-agnostic. Only the OS package layer differs:
+The three Python virtual environments build identically on all supported bases —
+all Python dependencies come from PyPI + the PyTorch cu128 wheel index. Only the
+OS package layer differs:
 
-- **Ubuntu** (`Dockerfile`): SSSD client via `libpam-sss`/`libnss-sss`; `ffmpeg`,
-  `tesseract`, and `tini` from apt.
-- **RHEL/UBI9** (`Dockerfile.rhel`): SSSD client via `sssd-client`; `ffmpeg` and
-  `tesseract` from **conda-forge** (not cleanly packaged in UBI); `tini` as the
-  upstream static binary. `/opt/conda/bin` is on every spawned server's PATH, so
-  the conda-provided `ffmpeg`/`tesseract` are reachable from all kernels.
+- **Ubuntu 24.04** (`Dockerfile`): SSSD client via `libpam-sss`/`libnss-sss`;
+  `python3` (3.12), `ffmpeg`, `tesseract-ocr`, `libsndfile1`, `graphviz`, and
+  `tini` from apt.
+- **AlmaLinux 9** (`Dockerfile.almalinux`, `docker-compose.almalinux.yml`):
+  enables CRB + EPEL 9 and `nodejs:20`; SSSD client via `sssd-client`;
+  `python3.12`, `tesseract`, `ffmpeg-free`, `libsndfile`, and `graphviz` from
+  dnf; `tini` as the upstream static binary.
+- **RHEL/UBI9** (`Dockerfile.rhel`): enables `nodejs:20`; SSSD client via
+  `sssd-client`; `python3.12` from UBI9 AppStream; `imageio-ffmpeg` from PyPI
+  supplies an ffmpeg binary (UBI9 omits native `tesseract`/`ffmpeg` without
+  EPEL); `tini` as the upstream static binary.
 
-Both authenticate, spawn, and use the GPU identically — the host SSSD and NVIDIA
-runtime are base-agnostic. Pick the flavor with `JHUB_DOCKERFILE`; see
-[CONFIGURATION.md](CONFIGURATION.md#base-image-flavor-ubuntu--rhel).
+All three authenticate, spawn, and use the GPU identically — the host SSSD and
+NVIDIA runtime are base-agnostic. Pick the flavor with `JHUB_DOCKERFILE` or use
+`docker-compose.almalinux.yml`; see
+[CONFIGURATION.md](CONFIGURATION.md#base-image-flavor-ubuntu--rhel--almalinux).
 
 ---
 

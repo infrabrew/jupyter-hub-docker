@@ -25,11 +25,12 @@ docker compose version
 ```
 
 > **Base image flavor is a build-time choice, not a host requirement.** Host
-> requirements below are identical for the Ubuntu and RHEL/UBI9 images. The build
-> needs outbound network to the chosen base registry (Docker Hub for
-> `ubuntu:24.04`; `registry.access.redhat.com` for UBI9 — public, no Red Hat
-> subscription), plus conda-forge, the PyTorch cu128 index, and GitHub. See
-> [CONFIGURATION.md](CONFIGURATION.md#base-image-flavor-ubuntu--rhel).
+> requirements below are identical for the Ubuntu, RHEL/UBI9, and AlmaLinux 9
+> images. The build needs outbound network to the chosen base registry (Docker
+> Hub for `ubuntu:24.04` / `almalinux:9`; `registry.access.redhat.com` for UBI9
+> — public, no Red Hat subscription), plus PyPI (`pypi.org`), the PyTorch cu128
+> wheel index, npmjs, and GitHub (for static `tini` on EL9). See
+> [CONFIGURATION.md](CONFIGURATION.md#base-image-flavor-ubuntu--rhel--almalinux).
 
 ---
 
