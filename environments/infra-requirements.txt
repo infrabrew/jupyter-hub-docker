@@ -1,14 +1,18 @@
 # =============================================================================
 # Infra / DevOps environment  ->  kernel "Python (Infra/DevOps)"
-# CI/CD development, sysadmin, devops, storage, software engineering.
+# Installed from PyPI into /opt/venvs/infra (no conda/mamba).
+# CI/CD development, sysadmin, DevOps, SRE, Active Directory/LDAP, networking,
+# cloud SDKs, storage, observability, and software engineering.
 # =============================================================================
 
 # --- Jupyter integration ---
 ipykernel
+ipywidgets
+jupyterlab-widgets
 jupyterlab-lsp
 python-lsp-server[all]
 
-# --- Software engineering: quality, testing, packaging ---
+# --- Software engineering: quality, security, testing, packaging ---
 black
 isort
 ruff
@@ -16,10 +20,16 @@ mypy
 pylint
 flake8
 bandit
+pip-audit
 pytest
 pytest-cov
 pytest-xdist
 pytest-mock
+pytest-asyncio
+pytest-benchmark
+responses
+respx
+faker
 hypothesis
 tox
 nox
@@ -28,58 +38,103 @@ build
 twine
 pip-tools
 poetry
+uv
 cookiecutter
+gitpython
 rich
 click
 typer
 tqdm
 python-dotenv
+loguru
+structlog
+tenacity
+schedule
+apscheduler
+watchdog
 
-# --- Web / API / app frameworks ---
+# --- Config / serialization / diffing ---
+pyyaml
+ruamel.yaml
+tomlkit
+orjson
+xmltodict
+jinja2
+jmespath
+jsonschema
+jsonpath-ng
+deepdiff
+
+# --- Web / API / RPC / messaging frameworks ---
 httpx
 requests
 aiohttp
+websockets
 flask
 fastapi
 uvicorn[standard]
 gunicorn
+grpcio
+grpcio-tools
+protobuf
 sqlalchemy
+sqlmodel
 alembic
+asyncpg
+aiosqlite
 pydantic
 pydantic-settings
 celery
+pika
+kafka-python-ng
+nats-py
 
-# --- CI/CD & DevOps automation ---
+# --- CI/CD, containers, Kubernetes & IaC automation ---
 ansible
 ansible-lint
 molecule
 docker
+podman
 kubernetes
+kubernetes-asyncio
+kr8s
 PyGithub
 python-gitlab
 python-jenkins
 paramiko
+asyncssh
 fabric
 invoke
-pyyaml
-jinja2
-jmespath
 hvac
 checkov
 python-terraform
+python-hcl2
+yamllint
+moto
 
 # --- Cloud SDKs ---
 boto3
 botocore
 google-cloud-storage
+google-cloud-compute
+google-cloud-bigquery
+google-cloud-secret-manager
 azure-storage-blob
 azure-identity
+azure-mgmt-resource
+azure-mgmt-compute
+azure-keyvault-secrets
 
-# --- Storage / data engineering ---
+# --- Storage / data engineering / reporting ---
 s3fs
+gcsfs
+adlfs
 minio
 fsspec
 pyarrow
+pandas
+polars
+duckdb
 pymongo
 redis
 psycopg2-binary
@@ -89,14 +144,43 @@ zarr
 smbprotocol
 pysftp
 openpyxl
+xlsxwriter
+matplotlib
+plotly
 
-# --- Sysadmin / networking / observability ---
+# --- Sysadmin / Active Directory / networking / security ---
 psutil
-prometheus-client
-py-spy
+distro
+ifaddr
+ldap3
+pywinrm
+pypsrp
+cryptography
+pyOpenSSL
+pyjwt
+passlib
 netmiko
+napalm
+nornir
+nornir-netmiko
+scrapli
+textfsm
+ntc-templates
 dnspython
 netaddr
 scapy
+python-nmap
 tabulate
 humanize
+
+# --- Observability / monitoring / telemetry ---
+prometheus-client
+prometheus-api-client
+py-spy
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-exporter-otlp
+elasticsearch
+opensearch-py
+influxdb-client
+sentry-sdk

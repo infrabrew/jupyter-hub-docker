@@ -7,9 +7,9 @@ A single-container JupyterHub for **quinddps01** that:
   reusing the host's running **SSSD** — no domain join inside the container,
 - spawns each user's notebook server **as their real AD uid**, working inside their
   **`/nhdfs/<username>`** network storage,
-- provides two selectable kernels: **Python (Infra/DevOps)** and **Python (AI/ML)**,
-- builds on either an **Ubuntu** (default) or a **RHEL/UBI9** base — identical
-  features; pick the flavor in `.env`.
+- provides two selectable kernels: **Python (Infra/DevOps)** and **Python (AI/ML)** (pure **PyPI + Python 3.12 `venv`**, no conda/mamba),
+- builds on **Ubuntu 24.04** (default), **RHEL/UBI9**, or **AlmaLinux 9** — identical
+  features; pick the flavor in `.env` or run `docker-compose.almalinux.yml` directly.
 
 Deployed at `/opt/app/jupyter-hub-docker`. URL: **http://192.168.0.31:8001**
 
@@ -36,8 +36,9 @@ Deployed at `/opt/app/jupyter-hub-docker`. URL: **http://192.168.0.31:8001**
 | **Storage** | Host `/nhdfs` (NFS from 192.168.0.4) bind-mounted at container `/home` (`NHDFS_ROOT=/home`); each user's home is `/home/<username>`. |
 | **State** | `./state/` → `/srv/jupyterhub` (sqlite DB + cookie secret). |
 
-The two environments are conda envs under `/opt/conda/envs/{infra,ai}`, registered as
-system-wide Jupyter kernels — every user sees both in JupyterLab's launcher.
+The environments are standard Python 3.12 virtual environments installed from PyPI
+under `/opt/venvs/{hub,infra,ai}` (with PyTorch pulled from the CUDA 12.8 wheel index),
+registered as system-wide Jupyter kernels — every user sees both in JupyterLab's launcher.
 
 ---
 
@@ -57,29 +58,37 @@ Configuration lives in `.env` (`HOST_PORT`, `ALLOWED_GROUPS`, `ADMIN_USERS`, `IM
 `JHUB_DOCKERFILE`). Editing `config/jupyterhub_config.py` only requires a restart
 (`./scripts/up.sh`), not a rebuild — it is bind-mounted read-only.
 
-## Base image: Ubuntu or RHEL
+## Base image: Ubuntu, RHEL, or AlmaLinux
 
-Two interchangeable bases — same features, auth, kernels, and GPU support:
+Three interchangeable bases (all using PyPI + Python 3.12 `venv`, no conda/mamba) —
+same features, auth, kernels, and GPU support:
 
 | Flavor | Dockerfile | Base image |
 |---|---|---|
 | **Ubuntu** (default) | `Dockerfile` | `ubuntu:24.04` |
 | **RHEL** | `Dockerfile.rhel` | `registry.access.redhat.com/ubi9/ubi` (RHEL 9-compatible, no subscription) |
+| **AlmaLinux** | `Dockerfile.almalinux` | `almalinux:9` (RHEL 9-compatible with CRB + EPEL 9) |
 
-Switch the whole deployment to RHEL by setting these in `.env`, then rebuild:
+Run **AlmaLinux** directly with its standalone compose file:
+
+```bash
+sudo docker compose -f docker-compose.almalinux.yml up -d --build
+```
+
+Or switch the default deployment in `.env`, then rebuild:
 
 ```bash
 # .env
-#   JHUB_DOCKERFILE=Dockerfile.rhel
-#   IMAGE_TAG=jupyter-hub-docker:rhel
+#   JHUB_DOCKERFILE=Dockerfile.almalinux   # or Dockerfile.rhel
+#   IMAGE_TAG=jupyter-hub-docker:almalinux # or jupyter-hub-docker:rhel
 ./scripts/build.sh && ./scripts/up.sh
 ```
 
-To run **both flavors at once** (e.g. Ubuntu on 8001 + RHEL on 8003), give the RHEL
-stack a distinct project name, container name and port — see
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md#base-image-flavor-ubuntu--rhel).
-The RHEL image differs only at the OS layer: SSSD client via `sssd-client`, and
-`ffmpeg`/`tesseract` from conda-forge (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#python-environments--kernels)).
+To run **multiple flavors at once** (e.g. Ubuntu on 8001 + AlmaLinux on 8002), use
+distinct ports and container names — see
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md#base-image-flavor-ubuntu--rhel--almalinux).
+The images differ only at the OS layer (see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#python-environments--kernels)).
 
 ## Log in
 
@@ -92,8 +101,14 @@ Browse to **http://192.168.0.31:8001** and sign in with your **AD username + pas
 Edit `environments/infra-requirements.txt` or `environments/ai-requirements.txt`, then
 rebuild: `./scripts/build.sh && ./scripts/up.sh`.
 
-For one-off/personal packages without a rebuild, install into your own space from a
-notebook terminal: `pip install --user <pkg>` (persists under your `/nhdfs` HOME).
+For one-off/personal packages without a rebuild, create a personal venv inside your
+`/nhdfs` HOME from a notebook terminal:
+
+```bash
+python3 -m venv ~/venvs/custom
+~/venvs/custom/bin/pip install ipykernel <pkg>
+~/venvs/custom/bin/python -m ipykernel install --user --name custom --display-name "Python (Custom)"
+```
 
 ## Using Claude (the AI env bundles `anthropic` + `langchain-anthropic`)
 

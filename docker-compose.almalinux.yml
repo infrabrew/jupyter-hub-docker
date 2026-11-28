@@ -1,0 +1,59 @@
+# Standalone Docker Compose stack for AlmaLinux 9 (PyPI / Python 3.12 venvs).
+#
+# Usage:
+#   sudo docker compose -f docker-compose.almalinux.yml build
+#   sudo docker compose -f docker-compose.almalinux.yml up -d
+#   sudo docker compose -f docker-compose.almalinux.yml logs -f
+#   sudo docker compose -f docker-compose.almalinux.yml down
+#
+# Uses ALMA_* env vars so it never collides with Ubuntu/RHEL values in .env.
+# To run ALONGSIDE the default Ubuntu container, override ALMA_HOST_PORT and
+# the app passthrough ports (e.g. ALMA_HOST_PORT=8002 ALMA_GRADIO_PORT=7862
+# ALMA_FLASK_PORT=5002 ALMA_STREAMLIT_PORT=8503).
+services:
+  jupyterhub:
+    build:
+      context: .
+      dockerfile: Dockerfile.almalinux
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PYTORCH_INDEX_URL: ${PYTORCH_INDEX_URL:-https://download.pytorch.org/whl/cu128}
+    image: ${ALMA_IMAGE_TAG:-jupyter-hub-docker:almalinux}
+    container_name: ${ALMA_CONTAINER_NAME:-jupyterhub-ad-almalinux}
+    hostname: jupyterhub-almalinux
+    restart: unless-stopped
+
+    # GPU passthrough via the host's NVIDIA container runtime.
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      ALLOWED_GROUPS: ${ALLOWED_GROUPS:-infrabrew}
+      ADMIN_USERS: ${ADMIN_USERS:-coreai}
+      NHDFS_ROOT: /home
+      PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+
+    ports:
+      - "${ALMA_HOST_PORT:-8001}:8000"          # JupyterHub
+      # --- App passthroughs (HOST:CONTAINER) for apps launched inside notebooks ---
+      - "${ALMA_GRADIO_PORT:-7861}:7860"        # Gradio    (container 7860 -> host 7861)
+      - "${ALMA_FLASK_PORT:-5001}:5000"         # Flask     (container 5000 -> host 5001)
+      - "${ALMA_STREAMLIT_PORT:-8502}:8501"     # Streamlit (container 8501 -> host 8502)
+
+    volumes:
+      # --- Host AD auth bridge: reuse the host's running SSSD ---
+      - /var/lib/sss/pipes:/var/lib/sss/pipes
+      - /var/lib/sss/mc:/var/lib/sss/mc:ro
+      # --- AD-linked user storage (NFS-backed on the host) ---
+      - /nhdfs:/home
+      # --- Config (read-only) + persistent hub state (isolated from ./state) ---
+      - ./config:/etc/jupyterhub:ro
+      - ./pam/sshd:/etc/pam.d/sshd:ro
+      - ${ALMA_STATE_DIR:-./state-almalinux}:/srv/jupyterhub
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/hub/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s

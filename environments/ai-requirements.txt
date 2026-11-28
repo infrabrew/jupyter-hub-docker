@@ -1,11 +1,13 @@
 # =============================================================================
 # AI / ML environment  ->  kernel "Python (AI/ML)"
-# AI, ML, deep learning, data science, agents, RAG, LangChain, transformers,
-# data analysis, computer vision.
+# Installed from PyPI into /opt/venvs/ai (no conda/mamba).
+# Covers AI, classical ML, deep learning, data science, agents, RAG, LangChain,
+# transformers, computer vision, audio/speech, time series, and Streamlit/PyDeck.
 #
-# NOTE: torch / torchvision / torchaudio are installed separately in the
-# Dockerfile from the CUDA 12.8 index (Blackwell sm_120 support) and are
-# intentionally NOT listed here.
+# NOTE: torch / torchvision / torchaudio are installed in a separate Dockerfile
+# layer from the PyTorch CUDA 12.8 wheel index (Blackwell sm_120 support) and
+# are intentionally NOT listed here so PyPI resolution doesn't replace them
+# with CPU-only wheels.
 # =============================================================================
 
 # --- Jupyter integration ---
@@ -15,7 +17,7 @@ jupyterlab-widgets
 anywidget
 nbformat
 
-# --- Core data science / analysis ---
+# --- Core data science / analysis / scientific computing ---
 numpy
 pandas
 polars
@@ -30,18 +32,37 @@ xlsxwriter
 tqdm
 numba
 sympy
+joblib
+cloudpickle
+dill
+networkx
+graphviz
+pingouin
+lifelines
 
-# --- Financial data, technical analysis & time-series forecasting (pandas/matplotlib already above) ---
+# --- Financial data, technical analysis & time-series forecasting ---
 yfinance
 ta
 prophet
+alpaca-py
+statsforecast
+arch
 
 # --- Gradient boosting / classical ML / AutoML / HPO / explainability ---
 xgboost
 lightgbm
+catboost
+imbalanced-learn
+category-encoders
+feature-engine
+umap-learn
+mlxtend
+yellowbrick
 tpot
 optuna
+optuna-dashboard
 shap
+lime
 
 # --- Reinforcement learning ---
 stable-baselines3
@@ -61,20 +82,34 @@ httpx
 textual
 dataframely
 
-# --- Visualization ---
+# --- Visualization & geospatial mapping (Streamlit / PyDeck) ---
 matplotlib
 seaborn
 plotly
 bokeh
 altair
+missingno
+pydeck
+folium
+streamlit-folium
+shapely
+geopy
 
-# --- Deep learning ecosystem (torch installed via cu128 index) ---
+# --- Deep learning ecosystem (torch installed via cu128 wheel index) ---
 pytorch-lightning
 torchmetrics
+torchinfo
+captum
 timm
 einops
 accelerate
 safetensors
+onnx
+onnxruntime
+hydra-core
+omegaconf
+schedulefree
+segmentation-models-pytorch
 keras            # Keras 3, multi-backend; AI kernel sets KERAS_BACKEND=torch
 
 # --- Transformers / HuggingFace / fine-tuning ---
@@ -90,7 +125,7 @@ evaluate
 optimum
 huggingface-hub
 
-# --- LLM apps / agents / RAG ---
+# --- LLM apps / agents / RAG / document parsing ---
 langchain
 langchain-community
 langchain-core
@@ -100,6 +135,13 @@ langgraph
 llama-index
 openai
 anthropic
+google-genai
+ollama
+litellm
+pydantic-ai
+smolagents
+mcp
+dspy
 tiktoken
 instructor
 chromadb
@@ -112,6 +154,9 @@ rank-bm25
 unstructured
 pypdf
 pdfplumber
+pymupdf
+beautifulsoup4
+lxml
 
 # --- NLP ---
 nltk
@@ -122,7 +167,7 @@ textblob
 vaderSentiment
 fasttext-wheel
 
-# --- Computer vision ---
+# --- Computer vision & video I/O ---
 opencv-python-headless
 pillow
 scikit-image
@@ -131,6 +176,13 @@ ultralytics
 supervision
 kornia
 pytesseract
+imageio
+imageio-ffmpeg
+
+# --- Audio / speech AI ---
+librosa
+soundfile
+faster-whisper
 
 # --- Apps / experiment tracking ---
 gradio

@@ -20,51 +20,67 @@ Copied from `.env.example`. Excluded from git by `.gitignore`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `HOST_PORT` | `8001` | Host port for the hub UI (container always listens on `8000`). `8000` is reserved for a pre-existing hub. |
+| `GRADIO_PORT` / `FLASK_PORT` / `STREAMLIT_PORT` | `7861` / `5001` / `8502` | Host ports mapped to in-container Gradio (`7860`), Flask (`5000`), and Streamlit (`8501`). |
 | `IMAGE_TAG` | `jupyter-hub-docker:latest` | Image name:tag built and run. |
-| `JHUB_DOCKERFILE` | `Dockerfile` | Base image flavor: `Dockerfile` (Ubuntu) or `Dockerfile.rhel` (RHEL/UBI9). |
-| `CONTAINER_NAME` | `jupyterhub-ad` | Container name. Override only to run a second (e.g. RHEL) container alongside the first. |
+| `JHUB_DOCKERFILE` | `Dockerfile` | Base image flavor: `Dockerfile` (Ubuntu 24.04), `Dockerfile.rhel` (RHEL/UBI9), or `Dockerfile.almalinux` (AlmaLinux 9). |
+| `PIP_INDEX_URL` | `https://pypi.org/simple` | PyPI index URL used for `pip install` during build and at runtime. |
+| `PYTORCH_INDEX_URL` | `https://download.pytorch.org/whl/cu128` | PyTorch wheel index URL for the AI venv. |
+| `CONTAINER_NAME` | `jupyterhub-ad` | Container name. Override only to run a second container alongside the first. |
+| `STATE_DIR` | `./state` | Host directory bind-mounted to `/srv/jupyterhub`. |
 | `ALLOWED_GROUPS` | `infrabrew` | Comma-separated AD group(s) whose members may log in. |
 | `ADMIN_USERS` | `coreai` | Comma-separated AD usernames with hub admin rights. |
 
 ---
 
-## Base image flavor (Ubuntu / RHEL)
+## Base image flavor (Ubuntu / RHEL / AlmaLinux)
 
-The image can be built on either base — same JupyterHub config, kernels, auth, and
-GPU support. Selected by `JHUB_DOCKERFILE` in `.env`.
+The image can be built on Ubuntu 24.04, RHEL/UBI9, or AlmaLinux 9 — same
+JupyterHub config, PyPI `/opt/venvs/{hub,infra,ai}` environments, kernels, auth,
+and GPU support. Selected by `JHUB_DOCKERFILE` in `.env`, or launched directly
+via `docker-compose.almalinux.yml`.
 
-| Flavor | `JHUB_DOCKERFILE` | Base image | OS-layer differences |
+| Flavor | Dockerfile | Base image | OS-layer differences |
 |---|---|---|---|
-| Ubuntu (default) | `Dockerfile` | `ubuntu:24.04` | SSSD via `libpam-sss`/`libnss-sss`; `ffmpeg`/`tesseract`/`tini` from apt |
-| RHEL | `Dockerfile.rhel` | `registry.access.redhat.com/ubi9/ubi` | SSSD via `sssd-client`; `ffmpeg`/`tesseract` from conda-forge; `tini` static binary |
+| Ubuntu (default) | `Dockerfile` | `ubuntu:24.04` | SSSD via `libpam-sss`/`libnss-sss`; `python3`, `ffmpeg`, `tesseract-ocr`, `tini` from apt |
+| AlmaLinux | `Dockerfile.almalinux` | `almalinux:9` | Enables CRB + EPEL 9 + `nodejs:20`; SSSD via `sssd-client`; `python3.12`, `ffmpeg-free`, `tesseract` from dnf; `tini` static binary |
+| RHEL | `Dockerfile.rhel` | `registry.access.redhat.com/ubi9/ubi` | Enables `nodejs:20`; SSSD via `sssd-client`; `python3.12` from UBI9 AppStream; `imageio-ffmpeg` from PyPI; `tini` static binary |
 
-The conda layers (base/infra/ai envs, kernels, PyTorch cu128) are identical across
-both — only the OS package layer changes.
+The PyPI virtual environment layers (`/opt/venvs/{hub,infra,ai}`, kernels,
+PyTorch cu128) are identical across all three — only the OS package layer changes.
 
-**Switch the deployment** (one flavor at a time):
+**Run AlmaLinux via its dedicated compose file**:
+```bash
+sudo docker compose -f docker-compose.almalinux.yml up -d --build
+```
+To run AlmaLinux **alongside** Ubuntu (avoiding port collisions):
+```bash
+ALMA_HOST_PORT=8002 ALMA_GRADIO_PORT=7862 ALMA_FLASK_PORT=5002 ALMA_STREAMLIT_PORT=8503 \
+  sudo -E docker compose -f docker-compose.almalinux.yml up -d --build
+```
+
+**Switch the default deployment** (one flavor at a time):
 ```bash
 # .env
-JHUB_DOCKERFILE=Dockerfile.rhel
-IMAGE_TAG=jupyter-hub-docker:rhel
+JHUB_DOCKERFILE=Dockerfile.almalinux   # or Dockerfile.rhel
+IMAGE_TAG=jupyter-hub-docker:almalinux # or jupyter-hub-docker:rhel
 ```
 ```bash
 ./scripts/build.sh && ./scripts/up.sh
 ```
 
-**Run both flavors at once** (Ubuntu stays on 8001; RHEL on a separate project,
-container name, and port). `docker compose` reads `COMPOSE_*` and the build vars
-from the environment, so a one-off invocation needs no extra files:
+**Run RHEL alongside Ubuntu** (Ubuntu stays on 8001; RHEL on a separate project,
+container name, state dir, and port):
 ```bash
 COMPOSE_PROJECT_NAME=jhub-rhel \
 CONTAINER_NAME=jupyterhub-ad-rhel \
+STATE_DIR=./state-rhel \
 JHUB_DOCKERFILE=Dockerfile.rhel \
 IMAGE_TAG=jupyter-hub-docker:rhel \
-HOST_PORT=8003 \
+HOST_PORT=8003 GRADIO_PORT=7863 FLASK_PORT=5003 STREAMLIT_PORT=8504 \
   sudo -E docker compose up -d --build
 ```
 Both stacks share the host SSSD, GPU, and `/nhdfs` — fine for testing, but they
-compete for VRAM. The app-passthrough ports (`7861/5001/8502`) also collide if
-both run; edit them in `docker-compose.yml` for the second stack if you need them.
+compete for VRAM.
 
 ---
 
@@ -142,9 +158,9 @@ Rebuild after editing:
 ```bash
 ./scripts/build.sh && ./scripts/up.sh
 ```
-For one-off, per-user packages without a rebuild, users can
-`pip install --user <pkg>` from a notebook terminal (persists under their
-`/nhdfs` home).
+For one-off, per-user packages without a rebuild, users can create a personal
+venv under their `/nhdfs` home (`python3 -m venv ~/venvs/custom`) and register
+it with `ipykernel install --user`.
 
 ---
 
